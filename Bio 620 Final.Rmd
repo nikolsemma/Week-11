@@ -1,0 +1,146 @@
+---
+title: "Bio 620 Final"
+author: "Laura Fisher"
+date: "2026-11-10"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(readxl)
+library(lattice)
+library(corrr)
+library(AICcmodavg)
+library(bruceR)
+library(lme4)
+```
+
+Research Question: How does body length and push point usage impact locomotive kinematics in high flow? 
+Hypothesis: Push points that are better suited for smaller eels will result in higher efficiency of movement upstream.
+Prediction(s): Distance ratios will increase from cement to peg board to potato mat, with the greatest impact on smaller sized individuals. 
+
+H: the use of push points will shift kinematics parameters from swimming toward terrestrial crawling
+P: Head:Tail Amp will decrease cement -> peg board -> potato mat
+
+#Load in data 
+```{r}
+rawdata <- read_excel("Kinematics_MasterSheet.xlsx", sheet = "rawdata")
+passdata <- read_excel("Kinematics_MasterSheet.xlsx", sheet = "passdata")
+BLdata <- read_excel("Kinematics_MasterSheet.xlsx", sheet = "eellengths")
+
+#need to normalize values to BL
+rawdata$n.amp <- rawdata$avg.amp/passdata$BL[match(rawdata$PassID, passdata$PassID)] 
+rawdata$n.vel <- rawdata$vel.disp/passdata$BL[match(rawdata$PassID, passdata$PassID)]
+
+#create a streamlined data frame with only desired variables and data merged from raw info sheets
+data <- data.frame(rawdata[ , c( "PassID", "Point", "DR", "n.amp", "n.vel")])
+data$trial <- passdata$Trial[match(data$PassID, passdata$PassID)]
+data$Eel <- passdata$Eel[match(data$PassID, passdata$PassID)]
+data$pushpoint <- passdata$`Push Point`[match(data$PassID, passdata$PassID)] 
+data$substrate<- passdata$Substrate[match(data$PassID, passdata$PassID)]
+data$temp<- passdata$temp[match(data$PassID, passdata$PassID)]
+data$BL <- BLdata$avg.mm[match(data$Eel, BLdata$Individual)]
+```
+
+#Variables in Data Frame 
+PassID - video clip identifier for a 'pass'
+Point -  point along the body length of the eel 1 = head to 20 = tail 
+DR - Distance Ratio, efficiency proxy (distance:displacement)
+n.amp - normalized amplitude (as a proportion of body length)
+n.vel - forward velocity of the animal normalized by body length 
+trial - 
+Eel - individual specimen identifier  
+pushpoint - substrate use description during a 'pass' (none, wall, wall and peg, mat)
+substrate - substrate in the flume for the 'pass'
+temp - water temperature during 'pass' in Celsius
+BL - body length of the eel in cm
+
+Categorical Variables: push point, substrate
+Continuous Numeric Variables: DR, n.amp, n.vel, temp, BL 
+identifiers: Pass ID, Point, Eel 
+
+Response Variable: DR 
+Predictors: BL, substrate/push-point
+Co-variates: temp, Eel, Point, PassID
+
+QUESTION: do I filter down the dataset so that my substrates/push point usage are the same variable (concrete = wall, pegs = pags & wall, mat = mat), or do I have unbalanced experimental design but keep that variation (i.e pegs but wall only pp)? 
+
+#categorical variables
+```{r}
+table(passdata$`Push Point`)
+table(passdata$Substrate)
+table(passdata$Eel)
+table(data$Point)
+
+table(passdata$Substrate, passdata$Eel) 
+##goal is to have 60-80 data points (aka 3-4 passes) per substrate/push-point usage 
+```
+
+#comment on experimental design and sample size 
+
+#numerical data
+Are there X & Y outliers? Is the data normally distributed? 
+```{r}
+boxplot(data$n.amp, ylab = "amplitude")
+hist(data$n.amp)
+#possible high outlier (>0.5 of BL seems like a lot) or could be tail influence 
+data <- group_mean_center(data, vars = "n.amp", by = "Point", add.suffix = ".cent")
+hist(data$n.amp.cent)
+#normalized amplitude was group-mean centered to account for 'Point' influence and normalize the distribution
+
+boxplot(data$n.vel, ylab = "velocity")
+dotchart(data$n.vel)
+#it seems like one pass in particular had a high velocity, but I'm not using this variable in analysis rn so I'm going to leave it.
+
+boxplot(data$temp, ylab = "water temperature") #wonky but nothing I can do about it lol
+boxplot(BLdata$avg.mm, ylab = "body length mm") #nice distribution
+
+boxplot(data$DR, ylab = "Distance Ratio") #no apparent outliers
+hist(data$DR) #wonky distribution, but likely because of 'Point' effects 
+data <- group_mean_center(data, vars = "DR", by = "Point", add.suffix = ".cent")
+boxplot(data$DR.cent) #lol now potential low outlier
+hist(data$DR.cent) #kinda left skewed...
+
+#check normality within groups
+histogram( ~DR.cent | factor(Eel), data = data) 
+histogram( ~DR.cent | factor(substrate), data = data) 
+histogram( ~DR.cent | factor(pushpoint), data = data) 
+#these are normal ish...
+
+histogram( ~ n.amp.cent | factor(Eel), data = data)
+histogram( ~ n.amp.cent | factor(substrate), data = data)
+histogram( ~ n.amp.cent | factor(pushpoint), data = data)
+#normal enough
+```
+Is there homogeneity of variance? 
+```{r}
+#relevant groups are by substrate/push point, and individual
+bwplot(data$DR.cent ~ data$pushpoint | data$Eel)
+bwplot(data$DR.cent ~ data$substrate | data$Eel)
+# B-peg wall only has a lot bigger variance, but everything else looks reasonable. Smaller variances are just from groups with lower sample size as of now
+```
+
+Are there zeros? no. 
+Is there collinearity among covariates 
+```{r}
+cor(data[ , c("BL", "temp")])
+#this should become less correlated as I get more data at warmer temps with the new substrate
+```
+
+What are the relationships between Y & X variables? 
+```{r}
+plot( DR.cent ~ BL, data = data)
+plot( DR.cent ~ temp, data = data)
+```
+Should we consider interactions? 
+maybe substrate * push point if we end up using both 
+
+Are the observations of the response variable independent? 
+No! repeat individuals (Eel), 20 'Points' per pass (PassID)
+
+#mixed-effects linear model!
+```{r}
+model <- lmer(DR.cent ~ BL + pushpoint + (BL + pushpoint | Eel) + (BL + pushpoint | PassID) + (BL + pushpoint | temp), data = data)
+
+```
+

@@ -1,0 +1,138 @@
+---
+title: "Practice Exam"
+author: "Nikols"
+date: "2026-12-01"
+output:
+  word_document: default
+  html_document: default
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## This dataset is an assay that was performed to study whether or not aggression increases when birds are exposed to different song treatments. The authors have been redacted.
+## Birds were surveyed in the field by playing song recordings to them, which is called a “playback”. Their overall aggression towards the playback was recorded. Aggression was measured before (Aggression.Pre) and after playback (Aggression.Post). Other measures were also taken (Table 1).
+## The response variable is Aggression.Post.
+## The question investigated is which predictor variables best explain aggression after playback.
+## Based on the model selection and residual plots below, I would interpret this as meaning the data is most accurately explained by the predictor variables of Treatment + NumMales + Chips.Pre + Dist.Pre. Based on the qqPlot of this model, there seem to be a few outliers, but nothing so extreme that it is skewing the data significantly in either direction. A type II ANOVA agreed with the analysis that those four predictor values all had highly significant F statistics. I ran out of time to make a table, but to be honest, when trying to calculate effect sizes I realized I fully don't understand them at all. I also ran out of time to check if adding interaction terms to the model would help. 
+```{r}
+library(readr)
+library ("effects")
+library(AICcmodavg)
+library(car)
+data <- read_csv("~/Desktop/Stats/Practice Final/Aggression_2018.csv")
+View(data)
+```
+```{r}
+model1 <- lm(Aggression.Post ~ Subject + Date + Local.Time + Desert + Song + Treatment + NumMales + Chips.Pre + Dist.Pre + Flyby.Pre + Songs.Close.Pre + Songs.Far.Pre, data=data)
+summary(model1)
+```
+## Based on the summary of the complete linear model, it seems likely that the important predictor variables will be Treatment, NumMales, Chips.Pre, and Dist.Pre. Other variables were taken out for model 2 below but may be added back in if they prove significant on their own based on AICc based model selection later. Further data exploration:
+```{r}
+model2 <- lm(Aggression.Post ~ Treatment + NumMales + Chips.Pre + Dist.Pre, data=data)
+plot(predictorEffects(model2)) #this was taken from by github page in the textbook repository section.Shaded areas are 95% confidence intervals.
+data$factTreatment <- as.numeric(as.factor(data$Treatment))
+model3 <- lm(Aggression.Post ~ factTreatment + NumMales + Chips.Pre + Dist.Pre, data=data)
+plot(predictorEffects(model3)) 
+```
+```{r}
+summary(model2)
+```
+```{r}
+data$factTreatment
+```
+```{r}
+model1 <- lm(Aggression.Post ~ Subject + Date + Local.Time + Desert + Song + Treatment + NumMales + Chips.Pre + Dist.Pre + Flyby.Pre + Songs.Close.Pre + Songs.Far.Pre, data=data)
+model2 <- lm(Aggression.Post ~ Treatment + NumMales + Chips.Pre + Dist.Pre, data=data)
+data$factTreatment <- as.numeric(as.factor(data$Treatment))
+model3 <- lm(Aggression.Post ~ factTreatment + NumMales + Chips.Pre + Dist.Pre, data=data)
+model4 <- lm(Aggression.Post ~ Subject, data=data)
+model5 <- lm(Aggression.Post ~ Date, data=data)
+model6 <- lm(Aggression.Post ~ Local.Time, data=data)
+model7 <- lm(Aggression.Post ~ Desert, data=data)
+model8 <- lm(Aggression.Post ~ Song, data=data)
+model9 <- lm(Aggression.Post ~ Treatment, data=data)
+model10 <- lm(Aggression.Post ~ NumMales, data=data)
+model11 <- lm(Aggression.Post ~ Chips.Pre, data=data)
+model12 <- lm(Aggression.Post ~ Dist.Pre, data=data)
+model13 <- lm(Aggression.Post ~ Flyby.Pre, data=data)
+model14 <- lm(Aggression.Post ~ Songs.Close.Pre, data=data)
+model15 <- lm(Aggression.Post ~ Songs.Far.Pre, data=data)
+model16 <- lm(Aggression.Post ~ factTreatment, data=data)
+model17 <- lm(Aggression.Post ~ Treatment + NumMales + Chips.Pre + log(Dist.Pre), data=data)
+data$factTreatment <- as.numeric(as.factor(data$Treatment))
+(AICc1<- AICc(model1))
+(AICc2<- AICc(model2))
+(AICc3<- AICc(model3))
+(AICc4<- AICc(model4))
+(AICc5<- AICc(model5))
+(AICc6<- AICc(model6))
+(AICc7<- AICc(model7))
+(AICc8<- AICc(model8))
+(AICc9<- AICc(model9))
+(AICc10<- AICc(model10))
+(AICc11<- AICc(model11))
+(AICc12<- AICc(model12))
+(AICc13<- AICc(model13))
+(AICc14<- AICc(model14))
+(AICc15<- AICc(model15))
+(AICc16<- AICc(model16))
+(AICc17 <- AICc(model17))
+```
+
+```{r}
+(data$factNumMales <- as.numeric(as.factor(data$NumMales)))
+(data$factChips.Pre <- as.numeric(as.factor(data$Chips.Pre)))
+(data$factDist.Pre <- as.numeric(as.factor(data$Dist.Pre)))
+```
+```{r}
+hist(data$factTreatment)
+hist(data$NumMales)
+hist(data$factChips.Pre)
+hist(data$factDist.Pre)
+```
+```{r}
+library(mgcv) #Package for GAMs - trying that instead because I have the code for calculating confidence intervals for that in my week 9 repository
+library(tidygam) 
+library(ggplot2) 
+```
+```{r}
+gam1 <- gam(Aggression.Post ~ Treatment + NumMales + Chips.Pre + Dist.Pre, data = data, family = gaussian, method = "REML") #Model: adapting model 2 above because it had the best AICc out of the ones I tested. REML: restricted maximum likelihood, used to estimate variance in mixed effects models.
+gam.check(gam1) #used to check residuals; look for normal distribution and model fit for the data ("good fit" based on most p values being significant. I don't know why it didn't give me a k value and I do not currently have time to check.)
+summary(gam1)
+```
+```{r}
+qqPlot(model2) #this is plotted again with more detail in the next code chunk using the base R plot() function but that one does not have confidence intervals. I will calculate them out using gam in the following chunk. 
+```
+```{r}
+plot(lm(model2))
+```
+```{r}
+#the frog paper we analyzed a few weeks ago refers to this as "extracting the GAM prediction for plotting" my plan was to manually get the confidence intervals for each variable as it relates to the response variable. I do not know if this is the correct way to do it but it was all I could come up with. I would analyze the output as being the CI for each category within each predictor variable, for example: the upper confidence interval for Treatment 1, 2, 3, and 4 would be 0.1432429,  0.5935757,  1.9163589, and -0.1143888 respectively, and so on for all of the other variables. I don't think that's how they actually work but when I tried calculating it for the entire model at once, R exceeded the maximum number of output values, which also seems wrong. 
+gam1 <- gam(Aggression.Post ~ Treatment + NumMales + Chips.Pre + Dist.Pre, data = data, family = gaussian, method = "REML")
+gamTreatmentdf <- as.data.frame(predict_gam(gam(Aggression.Post ~ Treatment, data=data, family = gaussian, method = "REML")))
+(gamTreatmentdf$lower_ci <- as.numeric(gamTreatmentdf$lower_ci))
+(gamTreatmentdf$upper_ci <- as.numeric(gamTreatmentdf$upper_ci)) 
+```
+```{r}
+gamNumMalesdf <- as.data.frame(predict_gam(gam(Aggression.Post ~ NumMales, data=data, family = gaussian, method = "REML")))
+(gamNumMalesdf$lower_ci <- as.numeric(gamNumMalesdf$lower_ci))
+(gamNumMalesdf$upper_ci <- as.numeric(gamNumMalesdf$upper_ci)) 
+```
+```{r}
+gamChips.Predf <- as.data.frame(predict_gam(gam(Aggression.Post ~ Chips.Pre, data=data, family = gaussian, method = "REML")))
+(gamChips.Predf$lower_ci <- as.numeric(gamChips.Predf$lower_ci))
+(gamChips.Predf$upper_ci <- as.numeric(gamChips.Predf$upper_ci)) 
+```
+```{r}
+gamDist.Predf <- as.data.frame(predict_gam(gam(Aggression.Post ~ Dist.Pre, data=data, family = gaussian, method = "REML")))
+(gamDist.Predf$lower_ci <- as.numeric(gamDist.Predf$lower_ci))
+(gamDist.Predf$upper_ci <- as.numeric(gamDist.Predf$upper_ci)) 
+```
+```{r}
+aovmodel2 <- aov(Aggression.Post ~ Treatment + NumMales + Chips.Pre + Dist.Pre, data = data)
+summary(aovmodel2)
+Anova(aovmodel2)
+```
+

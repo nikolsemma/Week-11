@@ -1,0 +1,45 @@
+---
+title: "Week 11"
+author: "Nikols"
+date: "2026-12-03"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## Week 11 Unionized Homework
+# Worked with Alyssa, Megan, Danielle, Caeden, and Laura.
+
+```{r}
+library(car)
+library(readr) 
+AVONETdataset <- read_csv("~/Desktop/Stats/Week 11/AVONET Supplementary dataset 1.csv")
+```
+```{r}
+summary(AVONETdataset)
+```
+```{r}
+AVONETdataset$Trophic.Niche<-as.factor(AVONETdataset$Trophic.Niche)
+AVONETtrimmed<-AVONETdataset[,c("Beak.Length_Culmen","Beak.Length_Nares","Beak.Width","Beak.Depth","Tarsus.Length","Wing.Length","Kipps.Distance","Secondary1","Hand-Wing.Index","Tail.Length","Mass","Trophic.Niche")]
+str(AVONETtrimmed)
+```
+```{r}
+summary(AVONETtrimmed)
+```
+
+##Assignment 1: Pick any dataset you have used before that has at least five numericpredictor variables, and at least one categorical predictor variable. With this dataset, do the following:
+##Check whether your data are categorical, continuous, or ordinal. 
+#The avonet dataset is a combination of categorical, continuous, and ordinal
+##Check the correlational structure of your predictor variables.
+#Pearson's corr matrix
+
+```{r}
+AVONETNUM<-AVONETtrimmed[,1:11]
+AVONETCORR<-cor(AVONETNUM,use = "pairwise.complete.obs")
+AVONETCORR
+corrplot(AVONETCORR) 
+##Highest correlations: 0.9709664 = Beak.Length_Culmen and Beak.Length_Nares; 0.9062487 = Beak.Width and Beak.Depth; 0.9267326 = Secondary1 and Wing.Length. 
+```
+
