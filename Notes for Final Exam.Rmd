@@ -1,0 +1,607 @@
+---
+title: "Notes Repo 2"
+output: html_document
+date: "2026-12-13"
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## What is affecting each other in the study?
+## Check data types
+## Pick a model for how to analyze based on looking at simple analysis dfirst like scatterplots 
+  ##Continuous -> lm(), anova, tukey
+  ##Count -> poisson GLM, glm 
+  ##Binary -> logistic glm, binomial 
+  ##Mass _> gamma glm, log link 
+##hypothesis -> bayes, likelihood 
+## Run models and compare with AICc
+## Check assumptions like residuals and collinerarity 
+## Look for pvalues and stats to finish up 
+
+
+-------
+
+##Checking if two numerical variables are relatied -> cor.test()
+##Check if group means differ -> aov() tukeyhsd() 
+##Y change with X, control for Z -> linear model lm(y ~ x + z)
+##Does effect of X depend on group -> linear model lm(y~x*group)
+##Fitting best model -> AIC / AICc
+##Counts, presence or absense -> glm() 
+##Hypothesis most likely? -> prior x likelihood bayesian 
+##Relationship across species with a phylogenetic tree -> gls() + corBrownian 
+
+
+---- 
+
+## Set up data and reading CSV 
+## set up factors and data groups 
+
+##Fixing data types 
+
+##dat$group <- as.factor(dat$group)       
+##dat$groupalt <- factor(dat$groupalt)   ##also this not as an as.         
+##dat$light  <- factor(dat$light, levels = c("low", "med", "high")) 
+
+
+# Missing values
+##colSums(is.na(dat))     #find no data rows
+##dat2 <- na.omit(dat)    #remove no data
+                          
+
+# Subset rows or columns
+##small <- subset(dat, group == "A")
+##small <- dat[dat$y > 0, ]
+
+
+
+
+```{r start}
+
+library(car)
+library(emmeans)
+library(dplyr)
+library(ggplot2)
+library(AICcmodavg)
+library(readr)
+library(MASS)
+library(lme4)
+library(glmmTMB)
+library(DHARMa)
+library(performance)
+
+
+##Set up CSV 
+
+dat <- read.csv("data.csv")   
+str(dat)
+summary(dat)
+colSums(is.na(dat))
+
+dat$ID  <- as.factor(dat$ID)
+table(dat$trt)
+table(table(dat$ID))
+
+
+```
+
+
+```{r oat}
+
+## 
+
+boxplot(y ~ trt, data = dat)
+hist(dat$y)
+plot(y ~ x1, data = dat)
+round(cor(dat[, c("x1", "x2", "x3")], use = "complete.obs"), 2)  # r > 0.5 keep one 
+
+
+
+## Plot with Summary of values including p-value
+
+plot(oat$grain,oat$yield)
+mod = lm(oat$yield~oat$grain)
+plot(oat$grain,oat$yield)
+abline(mod,col="blue",lty=3,lwd=2)
+summary(mod)
+##p value below 0.5 so significant data 
+
+
+## FROG 
+
+## Frog Data Set 
+
+
+##Plots
+
+##Had to go back and update my code to account for the updated 90 frog count data change = secondary.vals 
+
+summary(secondary.vals$SPMT) ##squares crossed per min?
+summary(secondary.vals$JPMT) ##jumps per min?
+
+hist(secondary.vals$SPMT)
+hist(secondary.vals$JPMT)
+hist(secondary.vals$EntryLatency)
+
+boxplot(SPMT ~ LightTmnt, data = secondary.vals)
+boxplot(SPMT ~ LightTmnt, data = secondary.vals, main = "Activity of Frog by Light Variation", ylab = "Squares crossed per min", xlab = "Light Treatment")
+boxplot(JPMT ~ LightTmnt, data = secondary.vals, main = "Activity of Frog by Light Variation", ylab = "Jumps per min", xlab = "Light Treatment")
+
+boxplot(JPMT ~ TimeOfDay + LightTmnt, data = secondary.vals, log = "y", xlab = "", ylab = "Jumps/min scaled log", col = 1:4)
+
+
+--- 
+
+
+library("corrplot")
+numeric <- behavior[, c("SVL", "EntryLatency", "SPMT", "JPMT", "DorsalColJND", "DorsalLumJND")]
+cor_matrix <- cor(numeric, use = "pairwise.complete.obs")
+##round decimal points 
+round(cor_matrix, 2)
+corrplot(cor_matrix, method = "circle", type = "upper", tl.col = "black")
+
+##DorsalColJND slight map to JPMT, DorsalColJND correlated to DorsalLumJND
+##Not really seeing much correlation here 
+
+##Keeping the original data from behavior over the 90 frog clean data since there were multiple measurements here per frog which make up the data
+
+m1  <- glm(entry ~ 1, family = binomial, data = behavior)
+m2  <- glm(entry ~ LightTmnt, family = binomial, data = behavior)
+m3  <- glm(entry ~ SVL, family = binomial, data = behavior)
+m4  <- glm(entry ~ TimeOfDay, family = binomial, data = behavior)
+m5  <- glm(entry ~ LightTmnt * SVL, family = binomial, data = behavior)
+m6  <- glm(entry ~ LightTmnt + SVL, family = binomial, data = behavior)
+m7  <- glm(entry ~ LightTmnt * TimeOfDay, family = binomial, data = behavior)
+m8  <- glm(entry ~ LightTmnt + TimeOfDay, family = binomial, data = behavior)
+m9  <- glm(entry ~ LightTmnt * SVL * TimeOfDay, family = binomial, data = behavior)
+m10 <- glm(entry ~ LightTmnt + SVL + TimeOfDay, family = binomial, data = behavior)
+
+AIC(m1, m2, m3, m4, m5, m6, m7, m8, m9, m10)
+
+##m10 has lowest AIC at 272.9005 
+
+pred <- predict(m10, type = "response")
+ggplot(behavior, aes(x = LightTmnt, y = entry,  ylab = "Entry", xlab = "Light")) + geom_point() + geom_line(aes(y=pred), color = "blue")
+
+
+frograndom <- glmer(entry ~ LightTmnt + SVL + TimeOfDay + (1 | FocalFrog), family = binomial, data = behavior)
+summary(frograndom)
+
+##Fixed effects:
+##                 Estimate Std. Error z value Pr(>|z|)    
+##(Intercept)       4.37352    1.02681   4.259 2.05e-05 ***
+##LightTmntLight    0.53550    0.33375   1.604 0.108605    
+##SVL              -0.19267    0.05841  -3.299 0.000972 ***
+##TimeOfDayMorning  1.24037    0.36066   3.439 0.000584 ***
+
+
+
+```
+
+
+```{r assumptions} 
+
+## Frog data set 
+
+
+m_lm <- lm(y ~ trt + x1, data = dat)
+
+shapiro.test(resid(m_lm))
+# p < 0.05 -> residuals not normal
+
+ncvTest(m_lm)
+# p < 0.05 -> variance not constant
+
+par(mfrow = c(2, 2)); plot(m_lm); par(mfrow = c(1, 1))
+# Both fine -> family = gaussian (lm) 
+##pick by response type:
+#   counts -> poisson | 0/1 -> binomial | positive skewed -> Gamma(link = "log")
+
+
+
+lm_col <- lm(secondary.vals$DorsalColJND ~ SVL, data = secondary.vals)
+summary(lm_col)
+plot(lm_col)
+
+par(mfrow = c(1,1))
+shapiro.test(resid(lm_col))
+## p value 4.825e-05
+
+
+
+``` 
+
+
+```{Family}
+
+## What is affecting each other in the study?
+## Check data types
+## Pick a model for how to analyze based on looking at simple analysis dfirst like scatterplots 
+  ##Continuous -> lm(), anova, tukey
+  ##Count -> poisson GLM, glm 
+  ##Binary -> logistic glm, binomial 
+  ##Mass _> gamma glm, log link 
+##hypothesis -> bayes, likelihood 
+## Run models and compare with AICc
+## Check assumptions like residuals and collinerarity 
+## Look for pvalues and stats to finish up
+
+
+## Frog paper data set 
+
+m2dat <- subset(m1dat, entry == 1) ##remove trials where frog did not enter
+
+m2 <- glmmTMB(EntryLatency ~ LightTmnt + SVL + TimeOfDay + DorsalColJND + DorsalLumJND + (1|Batch/Day/Round) + (1|FocalFrog), data=m2dat, family=Gamma(link = "log")) ##using gamme and have to add link log here, because this is not yes no, this is counting entry latency times 
+
+
+--- 
+  
+  
+```{r Analysing squares per minute }
+# Squares crossed per minute (terrestrial)
+hist(m1dat$SPMT) # Check the distribution of raw data
+hist(log(m1dat$SPMT)) # Check the distribution of log transformed data
+# log transformed data approximates a normal distribution
+# analyse log transformed SPMT data with a Gaussian error distribution
+m3 <- glmmTMB(log(SPMT) ~ LightTmnt + TimeOfDay + SVL +
+                DorsalColJND + DorsalLumJND + 
+                (1|Batch/Day/Round) + (1|FocalFrog),
+              family="gaussian",
+              data=m1dat)
+
+# Check the residuals
+simulateResiduals(fittedModel=m3, plot=T)
+# In all tests p > 0.05, the data conforms to the model assumptions
+# Check for any collinearity in the model
+plot(check_collinearity(m3)) 
+# There is no significant collinearity
+
+# Summarize the results from the model
+Anova(m3, type="III")
+# There is a significant effect of light treatment (X2=14.26, df=1, p<0.001)
+# But all other variables are non-significant (p>0.05)  
+
+
+
+```
+
+
+```{AICc}
+
+
+dat2 <- na.omit(dat[, c("y_pos", "trt", "x1", "x2", "ID")])
+m0 <- glm(y_pos ~ 1,             family = f, data = dat2)
+m1 <- glm(y_pos ~ trt,           family = f, data = dat2)
+m2 <- glm(y_pos ~ x1,            family = f, data = dat2)
+m3 <- glm(y_pos ~ trt + x1,      family = f, data = dat2)
+m4 <- glm(y_pos ~ trt * x1,      family = f, data = dat2)
+m5 <- glm(y_pos ~ trt + x1 + x2, family = f, data = dat2)
+aictab(list(m0, m1, m2, m3, m4, m5)
+   
+           
+---
+
+
+m1  <- glm(entry ~ 1, family = binomial, data = behavior)
+m2  <- glm(entry ~ LightTmnt, family = binomial, data = behavior)
+m3  <- glm(entry ~ SVL, family = binomial, data = behavior)
+m4  <- glm(entry ~ TimeOfDay, family = binomial, data = behavior)
+m5  <- glm(entry ~ LightTmnt * SVL, family = binomial, data = behavior)
+m6  <- glm(entry ~ LightTmnt + SVL, family = binomial, data = behavior)
+m7  <- glm(entry ~ LightTmnt * TimeOfDay, family = binomial, data = behavior)
+m8  <- glm(entry ~ LightTmnt + TimeOfDay, family = binomial, data = behavior)
+m9  <- glm(entry ~ LightTmnt * SVL * TimeOfDay, family = binomial, data = behavior)
+m10 <- glm(entry ~ LightTmnt + SVL + TimeOfDay, family = binomial, data = behavior)
+
+AIC(m1, m2, m3, m4, m5, m6, m7, m8, m9, m10)
+
+##m10 has lowest AIC at 272.9005 
+
+
+--- OR 
+
+cells <- read.csv('/Users/meganyoumans/Desktop/Adelphi Coursework/Statistical Modeling/Datasets 2/Datasets/Cell_Inhibition_Schoenfeld.csv')
+
+summary(cells)
+
+##Perform model selection
+##Inhibitor, Cell Line, VHL status, Concentrations of inhibitor, on Percent Survival 
+
+mod <- lm(cells$PercentSurvival ~ cells$Inhibitor)
+mod2 <- lm(cells$PercentSurvival ~ cells$Inhibitor * cells$Cell.Line)
+mod3 <- lm(cells$PercentSurvival ~ cells$Inhibitor * cells$VHL)
+mod4 <- lm(cells$PercentSurvival ~ cells$Inhibitor * cells$Concentration.uM)
+mod5 <- lm(cells$PercentSurvival ~ cells$Cell.Line)
+mod6 <- lm(cells$PercentSurvival ~ cells$VHL)
+mod7 <- lm(cells$PercentSurvival ~ cells$Concentration.uM)
+mod8 <- lm(cells$PercentSurvival ~ cells$Inhibitor * cells$Cell.Line * cells$VHL)
+mod9 <- lm(cells$PercentSurvival ~ cells$Inhibitor * cells$Concentration.uM * cells$Cell.Line)
+mod10 <- lm(cells$PercentSurvival ~ cells$Inhibitor * cells$Concentration * cells$VHL)
+modint <- lm(cells$PercentSurvival ~ 1)
+
+AICc(mod)
+AICc(mod2)
+AICc(mod3)
+AICc(mod4)
+AICc(mod5)
+AICc(mod6)
+AICc(mod7)
+AICc(mod8)
+AICc(mod9)
+AICc(mod10)
+AICc(modint)
+
+##Calculate delta AICc - difference between minimum AICc best model, and the current model you're looking at 
+
+AICc(mod) - AICc(mod10)
+AICc(mod2) - AICc(mod10)
+AICc(mod3) - AICc(mod10)
+AICc(mod4) - AICc(mod10)
+AICc(mod5) - AICc(mod10)
+AICc(mod6) - AICc(mod10)
+AICc(mod7) - AICc(mod10)
+AICc(mod9) - AICc(mod10)
+AICc(mod8) - AICc(mod10)
+AICc(mod10) - AICc(mod10)
+AICc(modint) - AICc(mod10)
+
+##Residual standard error: 38.19 on 376 degrees of freedom
+##Multiple R-squared:  0.4932,	Adjusted R-squared:  0.4838 
+##F-statistic: 52.27 on 7 and 376 DF,  p-value: < 2.2e-16
+
+##Best models according to delta after model 10 are 8 and 4 to explain the data relationship to the Percent Survival of cells
+
+
+
+---  OR 
+
+##indicence, area, isolation 
+
+bird1 <- lm(birds$incidence ~ 1)
+bird2 <- lm(birds$incidence ~ birds$area)
+bird3 <- lm(birds$incidence ~ birds$isolation)
+bird4 <- lm(birds$incidence ~ birds$area * birds$isolation)
+bird5 <- lm(birds$incidence ~ birds$area + birds$isolation)
+
+AICc(bird1)
+AICc(bird2)
+AICc(bird3)
+AICc(bird4)
+AICc(bird5)
+
+##[1] 75.53779
+##[1] 59.49274
+##[1] 45.55016
+##[1] 38.92573
+##[1] 39.21524
+
+##Bird4 looks to be the best fit model with the lowest AICc number of the tests.
+
+AICc(bird1) - AICc(bird4)
+AICc(bird2) - AICc(bird4)
+AICc(bird3) - AICc(bird4)
+AICc(bird4) - AICc(bird4)
+AICc(bird5) - AICc(bird4)
+
+##[1] 36.61206
+##[1] 20.56701
+##[1] 6.624427
+##[1] 0
+##[1] 0.2895125
+
+##bird4 followed by bird 5 are the best fit models for this data set as they are closest to 0, followed by bird 3. 
+
+delta1 <- AICc(bird1) - AICc(bird4)
+delta2 <- AICc(bird2) - AICc(bird4)
+delta3 <- AICc(bird3) - AICc(bird4)
+delta4 <- AICc(bird4) - AICc(bird4)
+delta5 <- AICc(bird5) - AICc(bird4)
+
+summary(bird4)
+summary(bird5)
+
+par(mfrow = c(1,2)) ##set up the stwo side by side plots 
+boxplot(birds$area,birds$incidence, data = birds, xlab = "incidence", ylab="area")
+boxplot(birds$isolation,birds$incidence, data = birds, xlab="incidence", ylab="isolation")
+
+birdplot <- glm(incidence ~ area * isolation, family = binomial, data = birds)
+
+plot(birds$area, birds$incidence,
+     xlab="Area",
+     ylab="Incidence",
+    main="Regression Curve", pch = 16, col = "blue")
+
+ggplot(birds, aes(x=birds$area, y=birds$incidence)) +
+  geom_point(alpha = 0.5, position = position_jitter(height = 0.02)) + ##jitter keeps points slightly separate
+  geom_smooth(method = "glm", method.args = list(family = "binomial"), se = TRUE) +
+  labs(title = "Regression Curve",
+         x="Area",
+       y="Incidence")+
+  theme_minimal() ##removes a checkered background to be more visually appealing
+
+
+--- 
+  
+  
+## Random effect check 
+
+mm <- glmer(y_pos ~ trt + x1 + (1 | ID), family = f, data = dat2)   # lmer() if gaussian
+summary(mm); AICc(mm)   # singular fit or higher AICc -> keep the glm
+
+--
+  
+
+frograndom <- glmer(entry ~ LightTmnt + SVL + TimeOfDay + (1 | FocalFrog), family = binomial, data = behavior)
+summary(frograndom)
+
+##Fixed effects:
+##                 Estimate Std. Error z value Pr(>|z|)    
+##(Intercept)       4.37352    1.02681   4.259 2.05e-05 ***
+##LightTmntLight    0.53550    0.33375   1.604 0.108605    
+##SVL              -0.19267    0.05841  -3.299 0.000972 ***
+##TimeOfDayMorning  1.24037    0.36066   3.439 0.000584 ***
+
+
+-- or 
+
+linear <- lmer(SPMT ~ LightTmnt + SVL + (1 | FocalFrog), data = behavior_clean, na.action = na.exclude) ##secondary vals doesn't work here? 
+
+summary(linear)
+
+Anova(linear, type = "II", test.statistic = "F")
+
+##Analysis of Deviance Table (Type II Wald F tests with Kenward-Roger df)
+
+##Response: SPMT
+##               F Df Df.res   Pr(>F)   
+##LightTmnt 8.4800  1 222.32 0.003957 **
+##SVL       0.3454  1 107.51 0.557968  
+
+
+
+```
+
+
+```{choosing a best model }
+
+
+sumary of the aicc 
+
+
+best <- m3  
+summary(best)
+Anova(best)
+
+
+-- ## Bolger 
+  
+b2 <- glm(bolger$RODENTSP ~ bolger$PERSHRUB, family = binomial, data=bolger)
+
+bpred <- predict(b2, type = "response")
+ggplot(bolger, aes(x = PERSHRUB, y = RODENTSP,  ylab = "Rodent Present", xlab = "Per Shrub")) + geom_point() + geom_line(aes(y=bpred), color = "blue")
+
+##Bolger was present yes or no based on number of shrubs, more likely to have been yes, found, at higher per shrub counts. 
+
+
+-- OR 
+  
+  m1  <- glm(entry ~ 1, family = binomial, data = behavior)
+m2  <- glm(entry ~ LightTmnt, family = binomial, data = behavior)
+m3  <- glm(entry ~ SVL, family = binomial, data = behavior)
+m4  <- glm(entry ~ TimeOfDay, family = binomial, data = behavior)
+m5  <- glm(entry ~ LightTmnt * SVL, family = binomial, data = behavior)
+m6  <- glm(entry ~ LightTmnt + SVL, family = binomial, data = behavior)
+m7  <- glm(entry ~ LightTmnt * TimeOfDay, family = binomial, data = behavior)
+m8  <- glm(entry ~ LightTmnt + TimeOfDay, family = binomial, data = behavior)
+m9  <- glm(entry ~ LightTmnt * SVL * TimeOfDay, family = binomial, data = behavior)
+m10 <- glm(entry ~ LightTmnt + SVL + TimeOfDay, family = binomial, data = behavior)
+
+AIC(m1, m2, m3, m4, m5, m6, m7, m8, m9, m10)
+
+##m10 has lowest AIC at 272.9005 
+
+pred <- predict(m10, type = "response")
+ggplot(behavior, aes(x = LightTmnt, y = entry,  ylab = "Entry", xlab = "Light")) + geom_point() + geom_line(aes(y=pred), color = "blue")
+
+
+frograndom <- glmer(entry ~ LightTmnt + SVL + TimeOfDay + (1 | FocalFrog), family = binomial, data = behavior)
+summary(frograndom)
+
+##Fixed effects:
+##                 Estimate Std. Error z value Pr(>|z|)    
+##(Intercept)       4.37352    1.02681   4.259 2.05e-05 ***
+##LightTmntLight    0.53550    0.33375   1.604 0.108605    
+##SVL              -0.19267    0.05841  -3.299 0.000972 ***
+##TimeOfDayMorning  1.24037    0.36066   3.439 0.000584 ***
+
+
+```
+
+
+
+```{r categorical predictor in model? }
+
+pairs(emmeans(best, ~ trt), adjust = "tukey")
+emmeans(best, ~ trt, type = "response")
+
+
+
+##--- Quine data - FOR ANOVA only 
+  
+mod <- aov(quine$Days ~ quine$Eth + quine$Sex + quine$Age + quine$Lrn)
+summary(mod)
+
+####p-values for Ethnicity and age showing strong correlations respectively for how many days absent where Eth "A" and older age show a higher correlation of missing days in school, although Eth "N" has outliers to the norm as well. 
+
+TukeyHSD(mod)
+
+##p adjusted for Eth is 0.0004658
+##P sex adjusted is not significant 
+##P value for F2-F1 value is 0.045, slightly older in age is significant for missing days 
+
+
+##---  Frog data 
+  
+# Data for Activity plots
+# Data for Squares Crossed per Minute Plot
+# Calculate the means +/- 95% CI from the model for each light treatment
+m3emm <- emmeans(m3, "LightTmnt", type="response")
+SquaresPairwiseData <- as.data.frame(m3emm)
+# Set treatment level order as Dark (low light) first, then Light (high light)
+SquaresPairwiseData$LightTmnt <- factor(SquaresPairwiseData$LightTmnt, 
+                                        levels = c("Dark", "Light"))
+
+# Data for Jumps per Minute Plot
+# Calculate the means +/- 95% CI from the model for 
+# each time of day within each light treatment
+# And each
+m4emm <- emmeans(m4, ~ LightTmnt * TimeOfDay)
+JumpPairwiseData <- as.data.frame(m4emm)
+# Take the exponent of the mean, SE, & 95% CI 
+# to transform data back into jumps per minute
+JumpPairwiseData[,c(3:4,6:7)]<- exp(JumpPairwiseData[,c(3:4,6:7)])
+
+# Set light treatment level order as Dark (low) first, then Light (high)
+JumpPairwiseData$LightTmnt <- factor(JumpPairwiseData$LightTmnt, 
+                                     levels = c("Dark", "Light"))
+# Set time of day order as Morning first, then Afternoon
+JumpPairwiseData$TimeOfDay <- factor(JumpPairwiseData$TimeOfDay, 
+                                     levels = c("Morning", "Afternoon"))
+
+
+```
+
+
+
+```{r plots }
+
+
+##updated box plots 
+
+boxplot(y ~ trt, data = dat, xlab = "Treatment", ylab = "Response")
+
+##--  Frog data 
+
+boxplot(SPMT ~ LightTmnt, data = secondary.vals)
+boxplot(SPMT ~ LightTmnt, data = secondary.vals, main = "Activity of Frog by Light Variation", ylab = "Squares crossed per min", xlab = "Light Treatment")
+boxplot(JPMT ~ LightTmnt, data = secondary.vals, main = "Activity of Frog by Light Variation", ylab = "Jumps per min", xlab = "Light Treatment")
+
+boxplot(JPMT ~ TimeOfDay + LightTmnt, data = secondary.vals, log = "y", xlab = "", ylab = "Jumps/min scaled log", col = 1:4)
+
+
+
+--- 
+  
+##summarize data 
+
+##bext model was what 
+##pvalues 
+##hypothesis supported or not? 
+
+``` 
+
+
+
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
